@@ -188,3 +188,103 @@ def test_las_ventas_exigen_sesion(client):
     assert client.post("/ventas", json={"items": [{"producto_id": 1, "cantidad": 1}]}).status_code == 401
     assert client.get("/ventas").status_code == 401
     assert client.get("/ventas/1").status_code == 401
+
+
+# --- Anulación ---------------------------------------------------------------
+
+
+def anular(client, h, venta_id, motivo="error de digitación"):
+    return client.post(f"/ventas/{venta_id}/anular", json={"motivo": motivo}, headers=h)
+
+
+def test_anular_devuelve_el_stock_y_deja_rastro(client, db, hd):
+    a = nuevo_producto(client, hd, sku="A", precio="5.00", stock=10)
+    b = nuevo_producto(client, hd, sku="B", precio="2.00", stock=4)
+    v = vender(client, hd, [{"producto_id": a["id"], "cantidad": 3}, {"producto_id": b["id"], "cantidad": 4}]).json()
+    assert client.get(f"/productos/{b['id']}", headers=hd).json()["stock_disponible"] == 0
+
+    r = anular(client, hd, v["id"])
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["estado"] == "anulada" and out["motivo_anulacion"] == "error de digitación"
+    assert out["anulada_en"] and out["anulada_por_id"] == client.get("/auth/me", headers=hd).json()["id"]
+    assert Decimal(out["total"]) == Decimal("23.00")  # la venta original no cambia
+
+    assert client.get(f"/productos/{a['id']}", headers=hd).json()["stock_disponible"] == 10
+    assert client.get(f"/productos/{b['id']}", headers=hd).json()["stock_disponible"] == 4
+    assert_stock_cuadra(db, a["id"])
+    assert_stock_cuadra(db, b["id"])
+
+    kardex = client.get(f"/productos/{a['id']}/kardex", headers=hd).json()
+    assert [m["tipo"] for m in kardex[:2]] == ["anulacion", "venta"]  # la venta original sigue ahí
+    assert kardex[0]["cantidad"] == 3 and kardex[0]["motivo"] == "error de digitación"
+    assert kardex[0]["ref_tipo"] == "venta" and kardex[0]["ref_id"] == v["id"]
+
+
+def test_una_venta_no_se_anula_dos_veces(client, db, hd):
+    p = nuevo_producto(client, hd, stock=5)
+    v = vender(client, hd, [{"producto_id": p["id"], "cantidad": 2}]).json()
+    assert anular(client, hd, v["id"]).status_code == 200
+    r = anular(client, hd, v["id"])
+    assert r.status_code == 409 and "ya está anulada" in r.json()["detail"]
+    assert client.get(f"/productos/{p['id']}", headers=hd).json()["stock_disponible"] == 5  # no se devolvió dos veces
+    assert_stock_cuadra(db, p["id"])
+
+
+def test_solo_el_dueno_anula_y_hay_que_estar_en_sesion(client, hd, ha):
+    p = nuevo_producto(client, hd, stock=5)
+    v = vender(client, ha, [{"producto_id": p["id"], "cantidad": 1}]).json()  # el asistente sí vende
+    assert anular(client, ha, v["id"]).status_code == 403
+    assert client.post(f"/ventas/{v['id']}/anular", json={"motivo": "xxx"}).status_code == 401
+    assert client.get(f"/ventas/{v['id']}", headers=hd).json()["estado"] == "completada"
+    assert client.get(f"/productos/{p['id']}", headers=hd).json()["stock_disponible"] == 4
+
+
+@pytest.mark.parametrize("cuerpo", [{}, {"motivo": ""}, {"motivo": "ok"}, {"motivo": "x" * 301}, {"motivo": "bien", "extra": 1}])
+def test_anular_exige_motivo_valido(client, hd, cuerpo):
+    p = nuevo_producto(client, hd, stock=5)
+    v = vender(client, hd, [{"producto_id": p["id"], "cantidad": 1}]).json()
+    assert client.post(f"/ventas/{v['id']}/anular", json=cuerpo, headers=hd).status_code == 422
+    assert client.get(f"/productos/{p['id']}", headers=hd).json()["stock_disponible"] == 4
+
+
+def test_anular_una_venta_inexistente_da_404(client, hd):
+    assert anular(client, hd, 9999).status_code == 404
+
+
+def test_lo_devuelto_se_puede_volver_a_vender(client, hd):
+    p = nuevo_producto(client, hd, stock=2)
+    v = vender(client, hd, [{"producto_id": p["id"], "cantidad": 2}]).json()
+    assert vender(client, hd, [{"producto_id": p["id"], "cantidad": 1}]).status_code == 409
+    anular(client, hd, v["id"])
+    assert vender(client, hd, [{"producto_id": p["id"], "cantidad": 2}]).status_code == 201
+
+
+def test_se_puede_anular_aunque_el_producto_cambiara_o_se_desactivara(client, hd):
+    p = nuevo_producto(client, hd, precio="10.00", stock=5)
+    v = vender(client, hd, [{"producto_id": p["id"], "cantidad": 2}]).json()
+    client.patch(f"/productos/{p['id']}", json={"precio_venta": "99.00", "activo": False}, headers=hd)
+    assert anular(client, hd, v["id"]).status_code == 200
+    assert client.get(f"/productos/{p['id']}", headers=hd).json()["stock_disponible"] == 5
+    antigua = client.get(f"/ventas/{v['id']}", headers=hd).json()
+    assert antigua["items"][0]["precio_unitario"] == "10.00"  # el precio de entonces
+
+
+def test_anular_suma_sobre_el_stock_actual_no_lo_pisa(client, db, hd):
+    p = nuevo_producto(client, hd, stock=5)
+    v = vender(client, hd, [{"producto_id": p["id"], "cantidad": 3}]).json()  # quedan 2
+    client.post(f"/productos/{p['id']}/ajuste", json={"cantidad": 10, "motivo": "llegó mercadería"}, headers=hd)
+    anular(client, hd, v["id"])
+    assert client.get(f"/productos/{p['id']}", headers=hd).json()["stock_disponible"] == 15
+    assert_stock_cuadra(db, p["id"])
+
+
+def test_el_listado_filtra_por_estado_y_muestra_las_anuladas(client, hd):
+    p = nuevo_producto(client, hd, stock=10)
+    ids = [vender(client, hd, [{"producto_id": p["id"], "cantidad": 1}]).json()["id"] for _ in range(3)]
+    anular(client, hd, ids[1])
+    todas = client.get("/ventas", headers=hd).json()
+    assert {v["id"]: v["estado"] for v in todas} == {ids[0]: "completada", ids[1]: "anulada", ids[2]: "completada"}
+    assert [v["id"] for v in client.get("/ventas?estado=anulada", headers=hd).json()] == [ids[1]]
+    assert len(client.get("/ventas?estado=completada", headers=hd).json()) == 2
+    assert client.get("/ventas?estado=otra", headers=hd).status_code == 422

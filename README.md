@@ -72,7 +72,7 @@ Todos los endpoints exigen sesión. Permisos (propuesta, el anteproyecto no los 
 | Productos | `POST/GET /productos` (búsqueda `q`, `activo`, `stock_bajo`), `GET/PATCH /productos/{id}`, `POST /productos/{id}/ajuste`, `GET /productos/{id}/kardex` |
 | Proveedores | `POST/GET /proveedores`, `PATCH /proveedores/{id}` |
 | Clientes | `POST/GET /clientes`, `GET/PATCH /clientes/{id}` |
-| Ventas | `POST/GET /ventas` (filtro `desde`, `hasta`), `GET /ventas/{id}` |
+| Ventas | `POST/GET /ventas` (filtros `desde`, `hasta`, `estado`), `GET /ventas/{id}`, `POST /ventas/{id}/anular` (solo dueño) |
 | Compras | `POST/GET /compras`, `GET /compras/{id}` |
 
 Reglas importantes:
@@ -85,7 +85,9 @@ Reglas importantes:
 
 ## Pendiente
 
-- POS: anulación de ventas y devoluciones, conciliar compras con recepciones, reportes.
+- POS: devoluciones parciales, conciliar compras con recepciones, reportes.
+
+**Anulación de ventas:** solo el dueño, con motivo obligatorio. La venta no se borra: queda `anulada` con quién, cuándo y por qué, y el stock vuelve con un movimiento `anulacion` en el kardex. No se puede anular dos veces.
 - Frontend.
 - Servicio de inferencia real con YOLO (sustituye a `MockInferencia`).
 

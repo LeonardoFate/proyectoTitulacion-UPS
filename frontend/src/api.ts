@@ -94,7 +94,11 @@ export type Producto = {
 export type Cliente = { id: number; nombre: string; identificacion: string | null; telefono: string | null };
 export type Proveedor = { id: number; nombre: string; contacto: string | null };
 export type DetalleVenta = { producto_id: number; cantidad: number; precio_unitario: string; subtotal: string };
-export type Venta = { id: number; cliente_id: number | null; usuario_id: number; fecha: string | null; total: string; items: DetalleVenta[] };
+export type Venta = {
+  id: number; cliente_id: number | null; usuario_id: number; fecha: string | null; total: string;
+  estado: "completada" | "anulada"; anulada_en: string | null; motivo_anulacion: string | null;
+  items: DetalleVenta[];
+};
 export type Item = {
   id: number; recepcion_id: number; producto_id: number; lote_codigo: string; cantidad: number;
   estado: string; requiere_aprobacion_humana: boolean;

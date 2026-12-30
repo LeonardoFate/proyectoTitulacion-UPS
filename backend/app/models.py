@@ -30,6 +30,7 @@ from app.enums import (
     DecisionHumana,
     EstadoItem,
     EstadoServicio,
+    EstadoVenta,
     NombreRol,
     Resultado,
     TipoMovimiento,
@@ -124,12 +125,28 @@ class Cliente(Base):
 
 class Venta(Base):
     __tablename__ = "ventas"
+    __table_args__ = (
+        # Una venta anulada siempre dice cuándo y por qué; una completada no.
+        CheckConstraint(
+            "(estado = 'completada' AND anulada_en IS NULL AND motivo_anulacion IS NULL)"
+            " OR (estado = 'anulada' AND anulada_en IS NOT NULL AND motivo_anulacion IS NOT NULL)",
+            name="ck_venta_anulacion_coherente",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     cliente_id: Mapped[int | None] = mapped_column(ForeignKey("clientes.id"))
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
     fecha: Mapped[datetime] = _ahora()
     total: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    estado: Mapped[EstadoVenta] = mapped_column(
+        _enum(EstadoVenta), default=EstadoVenta.COMPLETADA, server_default=EstadoVenta.COMPLETADA.value
+    )
+    anulada_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    anulada_por_id: Mapped[int | None] = mapped_column(
+        ForeignKey("usuarios.id", name="fk_ventas_anulada_por_usuarios")
+    )
+    motivo_anulacion: Mapped[str | None] = mapped_column(String(300))
 
 
 class DetalleVenta(Base):

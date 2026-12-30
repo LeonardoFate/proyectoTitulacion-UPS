@@ -5,6 +5,8 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.enums import EstadoVenta
+
 
 class LineaVenta(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -22,6 +24,13 @@ class VentaCrear(BaseModel):
     items: list[LineaVenta] = Field(min_length=1, max_length=100)
 
 
+class VentaAnular(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Obligatorio: una anulación debe poder justificarse después.
+    motivo: str = Field(min_length=3, max_length=300)
+
+
 class DetalleVentaOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -37,5 +46,9 @@ class VentaOut(BaseModel):
     usuario_id: int
     fecha: datetime | None
     total: Decimal
+    estado: EstadoVenta
+    anulada_en: datetime | None = None
+    anulada_por_id: int | None = None
+    motivo_anulacion: str | None = None
     items: list[DetalleVentaOut]
 

@@ -53,6 +53,12 @@ class TipoMovimiento(str, Enum):
     RECEPCION = "recepcion"
     VENTA = "venta"
     AJUSTE = "ajuste"
+    ANULACION = "anulacion"  # devuelve al stock lo vendido en una venta anulada
+
+
+class EstadoVenta(str, Enum):
+    COMPLETADA = "completada"
+    ANULADA = "anulada"
 
 
 class NombreRol(str, Enum):
