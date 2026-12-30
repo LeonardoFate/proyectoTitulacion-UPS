@@ -7,3 +7,4 @@ pydantic-settings>=2.4
 python-multipart>=0.0.9
 pyjwt>=2.9
 pwdlib[argon2]>=0.2
+tzdata>=2024.1  # zonas horarias (Windows no las trae)

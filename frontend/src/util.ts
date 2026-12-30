@@ -1,5 +1,9 @@
 export const dinero = (v: string | number) => `$${Number(v).toFixed(2)}`;
-export const fecha = (s: string | null) => (s ? new Date(s).toLocaleString("es-EC") : "");
+// Zona horaria del negocio (la misma que usa el backend para los filtros por fecha). Se fija aquí para
+// que las horas se vean igual aunque el reloj del equipo esté en otra zona.
+export const ZONA = "America/Guayaquil";
+export const fecha = (s: string | null) =>
+  s ? new Date(s).toLocaleString("es-EC", { timeZone: ZONA }) : "";
 // Convierte "12,5" o "12.5" en "12.50" para enviar a la API (texto, no float).
 export const aDecimal = (s: string) => {
   const n = Number(s.replace(",", "."));

@@ -387,3 +387,64 @@ def test_un_error_de_negocio_no_gasta_la_clave(client, hd):
     assert vender(client, hd, linea, clave=CLAVE).status_code == 409  # stock insuficiente
     client.post(f"/productos/{p['id']}/ajuste", json={"cantidad": 5, "motivo": "llegó mercadería"}, headers=hd)
     assert vender(client, hd, linea, clave=CLAVE).status_code == 201  # el mismo intento ahora sí pasa
+
+
+# --- Zona horaria de los filtros por fecha -------------------------------------
+
+from zoneinfo import ZoneInfo  # noqa: E402
+
+from app.config import Settings, settings  # noqa: E402
+
+GYE = ZoneInfo("America/Guayaquil")  # UTC-5, sin horario de verano
+
+
+def _venta_en(client, db, hd, producto_id, *, local: datetime) -> int:
+    """Crea una venta y le fija la fecha a una hora local de Guayaquil (se guarda en UTC)."""
+    vid = vender(client, hd, [{"producto_id": producto_id, "cantidad": 1}]).json()["id"]
+    db.get(Venta, vid).fecha = local.replace(tzinfo=GYE).astimezone(timezone.utc)
+    db.commit()
+    return vid
+
+
+def _ids(client, hd, consulta: str) -> set[int]:
+    return {v["id"] for v in client.get(f"/ventas?{consulta}", headers=hd).json()}
+
+
+def test_el_dia_del_filtro_es_el_de_guayaquil_no_el_de_utc(client, db, hd):
+    p = nuevo_producto(client, hd, stock=20)
+    anoche = _venta_en(client, db, hd, p["id"], local=datetime(2026, 12, 30, 20, 30))  # 01:30 UTC del 31
+    medianoche = _venta_en(client, db, hd, p["id"], local=datetime(2026, 12, 30, 0, 0))  # justo 00:00 local
+    antes = _venta_en(client, db, hd, p["id"], local=datetime(2026, 12, 29, 23, 59))  # 04:59 UTC del 30
+    despues = _venta_en(client, db, hd, p["id"], local=datetime(2026, 12, 31, 0, 30))  # 05:30 UTC del 31
+
+    # Un solo día: la venta de las 20:30 es del 30, aunque en UTC ya sea el 31.
+    assert _ids(client, hd, "desde=2026-12-30&hasta=2026-12-30") == {anoche, medianoche}
+    # Los extremos: 00:00 entra en su día (inclusive) y 23:59 del día anterior no.
+    assert _ids(client, hd, "desde=2026-12-30") == {anoche, medianoche, despues}
+    assert _ids(client, hd, "hasta=2026-12-29") == {antes}
+    assert _ids(client, hd, "desde=2026-12-31&hasta=2026-12-31") == {despues}
+
+
+def test_un_rango_de_varios_dias_no_pierde_ni_repite_ventas(client, db, hd):
+    p = nuevo_producto(client, hd, stock=20)
+    horas = [datetime(2026, 12, d, h, 15) for d in (28, 29, 30) for h in (0, 12, 23)]
+    ids = [_venta_en(client, db, hd, p["id"], local=x) for x in horas]
+    por_dia = [_ids(client, hd, f"desde=2026-12-{d}&hasta=2026-12-{d}") for d in (28, 29, 30)]
+    assert por_dia[0] | por_dia[1] | por_dia[2] == set(ids)  # ninguna se pierde
+    assert sum(len(x) for x in por_dia) == len(ids)  # ninguna aparece en dos días
+    assert all(len(x) == 3 for x in por_dia)
+
+
+def test_la_zona_horaria_sale_de_la_configuracion(client, db, hd, monkeypatch):
+    p = nuevo_producto(client, hd, stock=5)
+    vid = _venta_en(client, db, hd, p["id"], local=datetime(2026, 12, 30, 20, 30))  # 01:30 UTC del 31
+    assert _ids(client, hd, "desde=2026-12-30&hasta=2026-12-30") == {vid}
+    monkeypatch.setattr(settings, "zona_horaria", "UTC")  # en UTC esa venta ya es del 31
+    assert _ids(client, hd, "desde=2026-12-30&hasta=2026-12-30") == set()
+    assert _ids(client, hd, "desde=2026-12-31&hasta=2026-12-31") == {vid}
+
+
+def test_una_zona_horaria_invalida_impide_arrancar():
+    with pytest.raises(ValueError, match="ZONA_HORARIA"):
+        Settings(secret_key="x" * 40, zona_horaria="Marte/Base")
+    assert Settings(secret_key="x" * 40).zona_horaria == "America/Guayaquil"

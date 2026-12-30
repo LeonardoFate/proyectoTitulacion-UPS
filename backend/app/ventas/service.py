@@ -18,13 +18,15 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import defaultdict
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.enums import EstadoVenta, TipoMovimiento, Ubicacion
 from app.errores import ErrorNegocio
 from app.models import Cliente, DetalleVenta, MovimientoStock, Producto, Usuario, Venta
@@ -244,6 +246,16 @@ def anular_venta(db: Session, usuario: Usuario, venta_id: int, motivo: str) -> V
     return _salida(db, venta)
 
 
+def _inicio_del_dia(dia: date) -> datetime:
+    """00:00 de ese día en la zona horaria del negocio, expresado en UTC (como se guardan las fechas).
+
+    Sin esto, el "día" sería el del servidor o el de la base de datos (UTC): una venta de las 20:00
+    en Guayaquil caería en el día siguiente.
+    """
+    local = datetime.combine(dia, time.min, tzinfo=ZoneInfo(settings.zona_horaria))
+    return local.astimezone(timezone.utc)
+
+
 def listar_ventas(
     db: Session,
     desde: date | None,
@@ -256,9 +268,9 @@ def listar_ventas(
     if estado:
         consulta = consulta.where(Venta.estado == estado)
     if desde:
-        consulta = consulta.where(Venta.fecha >= datetime.combine(desde, time.min))
+        consulta = consulta.where(Venta.fecha >= _inicio_del_dia(desde))
     if hasta:
-        # `hasta` incluye todo ese día.
-        consulta = consulta.where(Venta.fecha < datetime.combine(hasta + timedelta(days=1), time.min))
+        # `hasta` incluye todo ese día (hasta el inicio del siguiente).
+        consulta = consulta.where(Venta.fecha < _inicio_del_dia(hasta + timedelta(days=1)))
     consulta = consulta.order_by(Venta.id.desc()).limit(limite).offset(desplazamiento)
     return [_salida(db, v) for v in db.scalars(consulta)]

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { api, type Venta } from "../api";
 import { useSesion } from "../sesion";
 import { dinero, fecha } from "../util";
@@ -10,13 +10,18 @@ export default function Ventas() {
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
   const [abierta, setAbierta] = useState<number | null>(null);
+  // Días en la zona horaria del negocio (el servidor interpreta "desde" y "hasta" así).
+  const [desde, setDesde] = useState("");
+  const [hasta, setHasta] = useState("");
 
-  const cargar = () =>
-    api.get<Venta[]>("/ventas?limite=50").then(setVentas).catch((e) => setError(e.message));
+  const cargar = useCallback(() => {
+    const filtros = new URLSearchParams({ limite: "50" });
+    if (desde) filtros.set("desde", desde);
+    if (hasta) filtros.set("hasta", hasta);
+    api.get<Venta[]>(`/ventas?${filtros}`).then(setVentas).catch((e) => setError(e.message));
+  }, [desde, hasta]);
 
-  useEffect(() => {
-    cargar();
-  }, []);
+  useEffect(cargar, [cargar]);
 
   async function anular(v: Venta) {
     const motivo = prompt(`Anular la venta #${v.id} por ${dinero(v.total)}.
@@ -35,7 +40,12 @@ Motivo (obligatorio):`);
 
   return (
     <>
-      <h2>Ventas recientes</h2>
+      <h2>Ventas</h2>
+      <div className="fila">
+        <label className="en-linea">Desde <input type="date" value={desde} max={hasta || undefined} onChange={(e) => setDesde(e.target.value)} /></label>
+        <label className="en-linea">Hasta <input type="date" value={hasta} min={desde || undefined} onChange={(e) => setHasta(e.target.value)} /></label>
+        {(desde || hasta) && <button onClick={() => { setDesde(""); setHasta(""); }}>Quitar filtro</button>}
+      </div>
       {error && <p className="error" role="alert">{error}</p>}
       {msg && <p className="ok" role="status">{msg}</p>}
       <table>
@@ -77,7 +87,7 @@ Motivo (obligatorio):`);
           ))}
         </tbody>
       </table>
-      {ventas.length === 0 && !error && <p className="vacio">Aún no hay ventas.</p>}
+      {ventas.length === 0 && !error && <p className="vacio">{desde || hasta ? "No hay ventas en ese rango." : "Aún no hay ventas."}</p>}
     </>
   );
 }

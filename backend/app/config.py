@@ -1,3 +1,5 @@
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -18,6 +20,19 @@ class Settings(BaseSettings):
     # Sin valor por defecto a propósito: un secreto por defecto acaba en producción.
     secret_key: str
     token_minutos: int = 480  # una jornada
+
+    # Zona horaria del negocio: define qué es "hoy" en los filtros por fecha (las fechas se
+    # guardan siempre en UTC). Ecuador continental no tiene horario de verano.
+    zona_horaria: str = "America/Guayaquil"
+
+    @field_validator("zona_horaria")
+    @classmethod
+    def _zona_valida(cls, v: str) -> str:
+        try:
+            ZoneInfo(v)
+        except (ZoneInfoNotFoundError, ValueError) as e:
+            raise ValueError(f"ZONA_HORARIA no es una zona válida: {v}") from e
+        return v
 
     @field_validator("secret_key")
     @classmethod
