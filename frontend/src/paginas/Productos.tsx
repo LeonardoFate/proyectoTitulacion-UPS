@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { api, type Producto } from "../api";
 import { useSesion } from "../sesion";
 import { aDecimal, dinero } from "../util";
@@ -77,7 +78,7 @@ export default function Productos() {
             <th>SKU</th><th>Nombre</th><th>Precio</th>
             {esDueno && <th>Costo</th>}
             <th>Stock</th><th>Cuarentena</th><th>Inspección</th>
-            {esDueno && <th></th>}
+            <th></th>
           </tr>
         </thead>
         <tbody>
@@ -90,7 +91,10 @@ export default function Productos() {
               <td className={p.stock_disponible <= p.stock_minimo ? "bajo" : ""}>{p.stock_disponible}</td>
               <td>{p.stock_cuarentena}</td>
               <td>{p.requiere_inspeccion ? "sí" : "no"}</td>
-              {esDueno && <td><button onClick={() => ajustar(p)}>Ajustar stock</button></td>}
+              <td>
+                <Link to={`/productos/${p.id}/kardex`}>Kardex</Link>{" "}
+                {esDueno && <button onClick={() => ajustar(p)}>Ajustar stock</button>}
+              </td>
             </tr>
           ))}
         </tbody>

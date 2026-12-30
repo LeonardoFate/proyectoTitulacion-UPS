@@ -105,5 +105,6 @@ npm run build    # comprueba tipos y genera dist/
 ```
 
 En desarrollo, Vite reenvía `/api/*` al backend (`http://127.0.0.1:8000`), por eso no hace falta CORS.
-Pantallas: login, vender (POS), ventas, productos (el dueño crea y ajusta stock) y recepciones
+Pantallas: login, vender (POS), ventas (el dueño anula), productos (el dueño crea y ajusta stock; kardex para todos),
+clientes, proveedores y compras (el dueño crea) y recepciones
 (foto, resultado de la inspección y decisión humana con motivo).

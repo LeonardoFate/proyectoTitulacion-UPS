@@ -115,3 +115,12 @@ export type Recepcion = {
 export type ResultadoInspeccion = {
   item: Item; inspeccion: Inspeccion; motivo: string; requiere_aprobacion_humana: boolean;
 };
+export type DetalleCompra = { producto_id: number; cantidad: number; costo_unitario: string; subtotal: string };
+export type Compra = {
+  id: number; proveedor_id: number; usuario_id: number; fecha: string | null; total: string; estado: string;
+  items: DetalleCompra[];
+};
+export type Movimiento = {
+  id: number; producto_id: number; usuario_id: number | null; tipo: string; ubicacion: string;
+  cantidad: number; ref_tipo: string | null; ref_id: number | null; motivo: string | null; fecha: string | null;
+};
