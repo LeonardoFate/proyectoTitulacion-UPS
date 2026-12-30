@@ -110,3 +110,9 @@ En desarrollo, Vite reenvía `/api/*` al backend (`http://127.0.0.1:8000`), por 
 Pantallas: login, vender (POS), ventas (el dueño anula), productos (el dueño crea y ajusta stock; kardex para todos),
 clientes, proveedores y compras (el dueño crea) y recepciones
 (foto, resultado de la inspección y decisión humana con motivo).
+
+## Dataset y entrenamiento de YOLO (`ml/`)
+
+Herramientas para verificar y dividir el dataset por artículo (sin fuga entre conjuntos), entrenar YOLOv8n y
+comparar el resultado con los umbrales de la tesis. Empieza por [ml/GUIA_CAPTURA_Y_ETIQUETADO.md](ml/GUIA_CAPTURA_Y_ETIQUETADO.md).
+`python -m pytest ml/tests -q` desde la raíz. Entrenar y evaluar no se han probado con Ultralytics real; falta el dataset.

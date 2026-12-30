@@ -1,0 +1,7 @@
+# Fotos de un negocio privado y artefactos pesados: no se suben
+data/
+runs/
+*.pt
+*.onnx
+*.engine
+__pycache__/
