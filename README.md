@@ -21,8 +21,9 @@ docker compose up -d db
 cd backend
 python -m venv .venv
 .venv/Scripts/python -m pip install -r requirements-dev.txt   # Linux/Mac: .venv/bin/python
-cp .env.example .env
+cp .env.example .env            # y completa SECRET_KEY (ver el comentario del archivo)
 .venv/Scripts/alembic upgrade head
+.venv/Scripts/python -m app.seed   # roles, usuarios dueno/asistente y productos de ejemplo
 .venv/Scripts/python -m pytest
 .venv/Scripts/uvicorn app.main:app --reload                    # http://localhost:8000/docs
 ```
@@ -39,9 +40,12 @@ cp .env.example .env
 | Corrosión o empaque dañado con confianza ≥ umbral | `alerta` (aprobación humana) |
 | Resto | `apto` |
 
+## Autenticación
+
+`POST /auth/login` (formulario `username` y `password`) devuelve un JWT; `GET /auth/me` devuelve el usuario. El rol se exige con `requiere_roles(NombreRol.DUENO)` en `app/auth/deps.py`. La semilla toma las contraseñas de `SEED_PASSWORD_DUENO` y `SEED_PASSWORD_ASISTENTE`; si no están definidas, genera una al azar y la muestra una sola vez.
+
 ## Pendiente
 
-- Login con roles (dueño, asistente).
 - Endpoints de recepción, inspección y decisión.
 - POS: ventas, compras, clientes.
 - Frontend.

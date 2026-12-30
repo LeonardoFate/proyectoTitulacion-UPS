@@ -1,3 +1,4 @@
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,6 +11,17 @@ class Settings(BaseSettings):
     umbral_confianza: float = 0.5
     # Carpeta donde se guardan las imágenes de las inspecciones (auditoría y dataset).
     almacen_imagenes: str = "almacen_imagenes"
+
+    # Sin valor por defecto a propósito: un secreto por defecto acaba en producción.
+    secret_key: str
+    token_minutos: int = 480  # una jornada
+
+    @field_validator("secret_key")
+    @classmethod
+    def _secreto_largo(cls, v: str) -> str:
+        if len(v) < 32:
+            raise ValueError("SECRET_KEY debe tener al menos 32 caracteres")
+        return v
 
 
 settings = Settings()
