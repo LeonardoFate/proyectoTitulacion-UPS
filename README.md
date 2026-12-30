@@ -88,3 +88,18 @@ Reglas importantes:
 - POS: anulación de ventas y devoluciones, conciliar compras con recepciones, reportes.
 - Frontend.
 - Servicio de inferencia real con YOLO (sustituye a `MockInferencia`).
+
+## Frontend (`frontend/`)
+
+React 18 + Vite 5 + TypeScript. Requiere Node 18 o superior (probado con 20).
+
+```bash
+cd frontend
+npm install
+npm run dev      # http://localhost:5173 (con el backend en :8000)
+npm run build    # comprueba tipos y genera dist/
+```
+
+En desarrollo, Vite reenvía `/api/*` al backend (`http://127.0.0.1:8000`), por eso no hace falta CORS.
+Pantallas: login, vender (POS), ventas, productos (el dueño crea y ajusta stock) y recepciones
+(foto, resultado de la inspección y decisión humana con motivo).
