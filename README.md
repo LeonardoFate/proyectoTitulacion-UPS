@@ -62,8 +62,29 @@ Estado del ítem y ubicación del stock: `apto` y `aceptado` quedan **disponible
 
 > **Atención:** hoy el servicio de inferencia es un *mock* que no detecta nada, así que todo lo que pase por la inspección sale `apto`. Es solo para desarrollo; hay que sustituirlo por el YOLO real antes de usarlo en Ferrejeff.
 
+## POS: catálogo, ventas y compras
+
+Todos los endpoints exigen sesión. Permisos (propuesta, el anteproyecto no los detalla): el **dueño** administra catálogo, precios, proveedores, compras y ajustes de stock; el **asistente** consulta y vende, y gestiona clientes y recepciones.
+
+| Área | Endpoints |
+|---|---|
+| Categorías | `POST/GET /categorias` |
+| Productos | `POST/GET /productos` (búsqueda `q`, `activo`, `stock_bajo`), `GET/PATCH /productos/{id}`, `POST /productos/{id}/ajuste`, `GET /productos/{id}/kardex` |
+| Proveedores | `POST/GET /proveedores`, `PATCH /proveedores/{id}` |
+| Clientes | `POST/GET /clientes`, `GET/PATCH /clientes/{id}` |
+| Ventas | `POST/GET /ventas` (filtro `desde`, `hasta`), `GET /ventas/{id}` |
+| Compras | `POST/GET /compras`, `GET /compras/{id}` |
+
+Reglas importantes:
+- **El stock nunca se edita a mano**: solo cambia por movimientos del kardex (recepción, venta o ajuste con motivo).
+- **Solo se vende stock `disponible`.** Lo que está en cuarentena (en alerta, pendiente de inspección o rechazado) no se puede vender.
+- **El precio lo pone el servidor** al vender y queda guardado en la venta; cambiarlo después no altera ventas pasadas. Un producto sin precio no se vende.
+- **Una venta es todo o nada**, y dos cajas no pueden vender la misma unidad (bloqueo de filas en orden de id).
+- **Una compra no mueve stock**: el stock entra cuando la mercadería pasa por la recepción, que se puede enlazar con la compra (`compra_id`).
+- Los montos viajan como texto con 2 decimales (`"12.50"`) para evitar errores de coma flotante.
+
 ## Pendiente
 
-- POS: ventas, compras, clientes.
+- POS: anulación de ventas y devoluciones, conciliar compras con recepciones, reportes.
 - Frontend.
 - Servicio de inferencia real con YOLO (sustituye a `MockInferencia`).

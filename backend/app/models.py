@@ -109,9 +109,12 @@ class Proveedor(Base):
 
 class Cliente(Base):
     __tablename__ = "clientes"
+    # Con nombre explícito: una restricción sin nombre no se puede revertir en Alembic.
+    __table_args__ = (UniqueConstraint("identificacion", name="uq_cliente_identificacion"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     nombre: Mapped[str] = mapped_column(String(150))
+    # Cédula o RUC. Único cuando existe (varios clientes sin identificación sí se permiten).
     identificacion: Mapped[str | None] = mapped_column(String(20))
     telefono: Mapped[str | None] = mapped_column(String(30))
 
@@ -251,6 +254,8 @@ class MovimientoStock(Base):
     cantidad: Mapped[int] = mapped_column(Integer)
     ref_tipo: Mapped[str | None] = mapped_column(String(30))
     ref_id: Mapped[int | None] = mapped_column(Integer)
+    # Obligatorio en ajustes manuales (carga inicial, merma, corrección).
+    motivo: Mapped[str | None] = mapped_column(String(300))
     fecha: Mapped[datetime] = _ahora()
 
 

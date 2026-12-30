@@ -17,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.errores import ErrorNegocio
 from app.enums import (
     ClaseDefecto,
     DecisionHumana,
@@ -57,15 +58,6 @@ _ESTADO_POR_RESULTADO = {
     Resultado.PENDIENTE: EstadoItem.PENDIENTE_MANUAL,
 }
 _CLASES = {c.value for c in ClaseDefecto}
-
-
-class ErrorNegocio(Exception):
-    """Error de regla de negocio; el router lo convierte en respuesta HTTP."""
-
-    def __init__(self, status_code: int, detalle: str) -> None:
-        super().__init__(detalle)
-        self.status_code = status_code
-        self.detalle = detalle
 
 
 # --- Utilidades ----------------------------------------------------------------

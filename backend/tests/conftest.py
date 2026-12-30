@@ -15,6 +15,14 @@ from app.main import app
 from app.seed import sembrar
 
 
+@pytest.fixture(autouse=True)
+def _almacen_de_imagenes_temporal(tmp_path, monkeypatch):
+    """Ningún test escribe imágenes en el directorio de trabajo: van a una carpeta temporal."""
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "almacen_imagenes", str(tmp_path / "almacen"))
+
+
 @pytest.fixture()
 def db():
     """BD SQLite en memoria, nueva en cada test."""
@@ -54,3 +62,8 @@ def token_dueno(client, passwords):
 
 def auth(token):
     return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture()
+def token_asistente(client, passwords):
+    return login(client, "asistente", passwords["asistente"]).json()["access_token"]
