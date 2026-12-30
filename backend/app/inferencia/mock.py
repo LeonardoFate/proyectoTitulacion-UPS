@@ -13,6 +13,8 @@ class MockInferencia:
     [Deteccion(clase='corrosion', confianza=0.9, x=0.0, y=0.0, ancho=0.0, alto=0.0)]
     """
 
+    version = "mock-1"
+
     def __init__(
         self,
         detecciones: list[Deteccion] | None = None,

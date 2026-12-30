@@ -22,6 +22,8 @@ class ImagenInvalidaError(Exception):
 
 
 class ServicioInferencia(Protocol):
+    version: str  # se guarda en cada inspección, para saber qué modelo decidió
+
     def predecir(self, imagen: bytes) -> list[Deteccion]:
         """Devuelve las detecciones. Lanza InferenciaError si el servicio falla."""
         ...

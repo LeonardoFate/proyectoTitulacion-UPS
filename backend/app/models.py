@@ -19,6 +19,7 @@ from sqlalchemy import (
     Integer,
     Numeric,
     String,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -177,7 +178,13 @@ class Recepcion(Base):
 
 class RecepcionItem(Base):
     __tablename__ = "recepcion_items"
-    __table_args__ = (CheckConstraint("cantidad > 0", name="ck_item_cantidad"),)
+    __table_args__ = (
+        CheckConstraint("cantidad > 0", name="ck_item_cantidad"),
+        # Un mismo artículo físico no se registra dos veces en la misma recepción.
+        # Si un lote_codigo se duplicara con distinto significado, la división
+        # train/val/test "por lote" dejaría de evitar la fuga de datos.
+        UniqueConstraint("recepcion_id", "lote_codigo", name="uq_item_recepcion_lote"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     recepcion_id: Mapped[int] = mapped_column(ForeignKey("recepciones.id"))
@@ -223,7 +230,9 @@ class Decision(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     inspeccion_id: Mapped[int] = mapped_column(ForeignKey("inspecciones.id"))
-    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))  # null = apto_auto
+    # Quien decidió. En `apto_auto` es el operador que ejecutó la inspección (para
+    # saber quién fotografió); solo sería null en un proceso sin usuario.
+    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
     decision: Mapped[DecisionHumana] = mapped_column(_enum(DecisionHumana))
     motivo: Mapped[str | None] = mapped_column(String(300))
     fecha: Mapped[datetime] = _ahora()

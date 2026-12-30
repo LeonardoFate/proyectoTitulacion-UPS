@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     # Carpeta donde se guardan las imágenes de las inspecciones (auditoría y dataset).
     almacen_imagenes: str = "almacen_imagenes"
 
+    # Qué servicio de inferencia usar. Hoy solo existe "mock" (no detecta nada).
+    inferencia: str = "mock"
+
     # Sin valor por defecto a propósito: un secreto por defecto acaba en producción.
     secret_key: str
     token_minutos: int = 480  # una jornada
