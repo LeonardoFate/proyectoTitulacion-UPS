@@ -87,6 +87,8 @@ Reglas importantes:
 
 - POS: devoluciones parciales, conciliar compras con recepciones, reportes.
 
+**Idempotencia:** `POST /ventas` acepta la cabecera opcional `Idempotency-Key` (8 a 64 caracteres `A-Za-z0-9._-`). Si se reenvía la misma clave con la misma venta, devuelve la original (200, `Idempotent-Replayed: true`) y no vuelve a descontar stock; con otro contenido responde 422. El POS la genera solo.
+
 **Anulación de ventas:** solo el dueño, con motivo obligatorio. La venta no se borra: queda `anulada` con quién, cuándo y por qué, y el stock vuelve con un movimiento `anulacion` en el kardex. No se puede anular dos veces.
 - Frontend.
 - Servicio de inferencia real con YOLO (sustituye a `MockInferencia`).

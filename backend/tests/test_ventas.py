@@ -288,3 +288,102 @@ def test_el_listado_filtra_por_estado_y_muestra_las_anuladas(client, hd):
     assert [v["id"] for v in client.get("/ventas?estado=anulada", headers=hd).json()] == [ids[1]]
     assert len(client.get("/ventas?estado=completada", headers=hd).json()) == 2
     assert client.get("/ventas?estado=otra", headers=hd).status_code == 422
+
+
+# --- Idempotencia ------------------------------------------------------------
+
+CLAVE = "cobro-0001-abcdef"
+
+
+def test_reenviar_la_misma_clave_devuelve_la_venta_original_sin_duplicar(client, db, hd):
+    p = nuevo_producto(client, hd, precio="4.00", stock=10)
+    linea = [{"producto_id": p["id"], "cantidad": 3}]
+    r1 = vender(client, hd, linea, clave=CLAVE)
+    r2 = vender(client, hd, linea, clave=CLAVE)  # doble clic / reintento por red
+    assert r1.status_code == 201 and "idempotent-replayed" not in r1.headers
+    assert r2.status_code == 200 and r2.headers["idempotent-replayed"] == "true"
+    assert r2.json() == r1.json()  # la misma venta, con el mismo id y total
+
+    assert len(db.scalars(select(Venta)).all()) == 1
+    assert client.get(f"/productos/{p['id']}", headers=hd).json()["stock_disponible"] == 7  # descontado una vez
+    assert len(db.scalars(select(MovimientoStock).where(MovimientoStock.ref_tipo == "venta")).all()) == 1
+    assert_stock_cuadra(db, p["id"])
+
+
+def test_el_reintento_funciona_aunque_la_venta_agotara_el_stock(client, hd):
+    # Caso clave: sin idempotencia, el reintento daría 409 y el cajero creería que falló el cobro.
+    p = nuevo_producto(client, hd, stock=2)
+    linea = [{"producto_id": p["id"], "cantidad": 2}]
+    assert vender(client, hd, linea, clave=CLAVE).status_code == 201
+    assert vender(client, hd, linea, clave=CLAVE).status_code == 200
+    assert vender(client, hd, linea, clave="otra-clave-123").status_code == 409  # otra venta de verdad
+
+
+def test_misma_clave_con_otro_contenido_se_rechaza(client, db, hd):
+    p = nuevo_producto(client, hd, stock=10)
+    assert vender(client, hd, [{"producto_id": p["id"], "cantidad": 1}], clave=CLAVE).status_code == 201
+    r = vender(client, hd, [{"producto_id": p["id"], "cantidad": 2}], clave=CLAVE)
+    assert r.status_code == 422 and "idempotencia" in r.json()["detail"]
+    assert len(db.scalars(select(Venta)).all()) == 1
+    assert client.get(f"/productos/{p['id']}", headers=hd).json()["stock_disponible"] == 9
+
+
+def test_la_huella_no_depende_del_orden_ni_de_como_se_partan_las_lineas(client, hd):
+    a = nuevo_producto(client, hd, sku="A", stock=10)
+    b = nuevo_producto(client, hd, sku="B", stock=10)
+    r1 = vender(client, hd, [{"producto_id": a["id"], "cantidad": 2}, {"producto_id": b["id"], "cantidad": 1}], clave=CLAVE)
+    r2 = vender(
+        client, hd,
+        [{"producto_id": b["id"], "cantidad": 1}, {"producto_id": a["id"], "cantidad": 1}, {"producto_id": a["id"], "cantidad": 1}],
+        clave=CLAVE,
+    )
+    assert r1.status_code == 201 and r2.status_code == 200 and r2.json()["id"] == r1.json()["id"]
+
+
+def test_el_cliente_forma_parte_de_la_huella(client, hd):
+    p = nuevo_producto(client, hd, stock=10)
+    c = client.post("/clientes", json={"nombre": "Ana Pérez"}, headers=hd).json()
+    linea = [{"producto_id": p["id"], "cantidad": 1}]
+    assert vender(client, hd, linea, clave=CLAVE).status_code == 201
+    assert vender(client, hd, linea, cliente_id=c["id"], clave=CLAVE).status_code == 422
+
+
+def test_sin_clave_cada_envio_es_una_venta_nueva(client, db, hd):
+    p = nuevo_producto(client, hd, stock=10)
+    linea = [{"producto_id": p["id"], "cantidad": 1}]
+    assert vender(client, hd, linea).status_code == 201
+    assert vender(client, hd, linea).status_code == 201
+    assert len(db.scalars(select(Venta)).all()) == 2
+
+
+def test_la_clave_es_por_usuario(client, hd, ha):
+    p = nuevo_producto(client, hd, stock=10)
+    linea = [{"producto_id": p["id"], "cantidad": 1}]
+    v1 = vender(client, hd, linea, clave=CLAVE)
+    v2 = vender(client, ha, linea, clave=CLAVE)  # otro usuario, misma clave: no se pisan
+    assert v1.status_code == 201 and v2.status_code == 201 and v1.json()["id"] != v2.json()["id"]
+
+
+@pytest.mark.parametrize("clave", ["corta", "x" * 65, "con espacios aqui", "raro;;;;;;;;"])
+def test_clave_con_formato_invalido_da_422(client, hd, clave):
+    p = nuevo_producto(client, hd, stock=5)
+    assert vender(client, hd, [{"producto_id": p["id"], "cantidad": 1}], clave=clave).status_code == 422
+    assert client.get(f"/productos/{p['id']}", headers=hd).json()["stock_disponible"] == 5
+
+
+def test_reintento_de_una_venta_ya_anulada_no_la_revive_ni_vuelve_a_descontar(client, hd):
+    p = nuevo_producto(client, hd, stock=5)
+    linea = [{"producto_id": p["id"], "cantidad": 2}]
+    v = vender(client, hd, linea, clave=CLAVE).json()
+    anular(client, hd, v["id"])
+    r = vender(client, hd, linea, clave=CLAVE)
+    assert r.status_code == 200 and r.json()["estado"] == "anulada"
+    assert client.get(f"/productos/{p['id']}", headers=hd).json()["stock_disponible"] == 5
+
+
+def test_un_error_de_negocio_no_gasta_la_clave(client, hd):
+    p = nuevo_producto(client, hd, stock=1)
+    linea = [{"producto_id": p["id"], "cantidad": 3}]
+    assert vender(client, hd, linea, clave=CLAVE).status_code == 409  # stock insuficiente
+    client.post(f"/productos/{p['id']}/ajuste", json={"cantidad": 5, "motivo": "llegó mercadería"}, headers=hd)
+    assert vender(client, hd, linea, clave=CLAVE).status_code == 201  # el mismo intento ahora sí pasa

@@ -15,11 +15,14 @@ Garantías:
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.enums import EstadoVenta, TipoMovimiento, Ubicacion
@@ -30,9 +33,37 @@ from app.ventas.schemas import DetalleVentaOut, LineaVenta, VentaOut
 MAX_UNIDADES_POR_PRODUCTO = 10_000
 
 
+def _huella(cliente_id: int | None, cantidades: dict[int, int]) -> str:
+    """Resumen estable del contenido: no depende del orden ni de cómo se partieron las líneas."""
+    canon = json.dumps([cliente_id, sorted(cantidades.items())], separators=(",", ":"))
+    return hashlib.sha256(canon.encode()).hexdigest()
+
+
+def _venta_con_clave(db: Session, usuario: Usuario, clave: str) -> Venta | None:
+    return db.scalar(
+        select(Venta)
+        .where(Venta.usuario_id == usuario.id, Venta.clave_idempotencia == clave)
+        .execution_options(populate_existing=True)
+    )
+
+
+def _repeticion(db: Session, existente: Venta, huella: str) -> VentaOut:
+    """La clave ya se usó: si el contenido es el mismo es un reintento (se devuelve la venta
+    original); si es distinto, es un error del cliente y no se crea nada."""
+    if existente.huella_solicitud != huella:
+        raise ErrorNegocio(422, "La clave de idempotencia ya se usó con una venta distinta.")
+    return _salida(db, existente)
+
+
 def crear_venta(
-    db: Session, usuario: Usuario, cliente_id: int | None, lineas: list[LineaVenta]
-) -> VentaOut:
+    db: Session,
+    usuario: Usuario,
+    cliente_id: int | None,
+    lineas: list[LineaVenta],
+    clave: str | None = None,
+) -> tuple[VentaOut, bool]:
+    """Crea la venta. Devuelve (venta, repetida): `repetida` es True si la clave de idempotencia
+    ya correspondía a una venta idéntica y se devolvió esa en lugar de crear otra."""
     # Un mismo producto repetido en varias líneas se suma en una sola.
     cantidades: dict[int, int] = defaultdict(int)
     for linea in lineas:
@@ -43,6 +74,12 @@ def crear_venta(
 
     if cliente_id is not None and db.get(Cliente, cliente_id) is None:
         raise ErrorNegocio(404, "Cliente no encontrado.")
+
+    huella = _huella(cliente_id, cantidades)
+    if clave:
+        previa = _venta_con_clave(db, usuario, clave)
+        if previa is not None:
+            return _repeticion(db, previa, huella), True
 
     ids = sorted(cantidades)
     productos = {
@@ -55,6 +92,13 @@ def crear_venta(
             .execution_options(populate_existing=True)  # releer stock y precio del registro bloqueado
         )
     }
+
+    if clave:
+        # Dos solicitudes iguales a la vez se turnan en el bloqueo de arriba: la segunda llega aquí
+        # con la primera ya confirmada, y debe devolver esa venta (no fallar por falta de stock).
+        previa = _venta_con_clave(db, usuario, clave)
+        if previa is not None:
+            return _repeticion(db, previa, huella), True
 
     for pid in ids:
         p = productos.get(pid)
@@ -70,9 +114,24 @@ def crear_venta(
                 f"Stock insuficiente de {p.sku}: disponible {p.stock_disponible}, pedido {cantidades[pid]}.",
             )
 
-    venta = Venta(cliente_id=cliente_id, usuario_id=usuario.id, total=Decimal("0"))
+    venta = Venta(
+        cliente_id=cliente_id,
+        usuario_id=usuario.id,
+        total=Decimal("0"),
+        clave_idempotencia=clave,
+        huella_solicitud=huella if clave else None,
+    )
     db.add(venta)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError:
+        # Respaldo de la restricción única: otra solicitud con la misma clave ganó la carrera
+        # (por ejemplo, con productos distintos, que no se turnan en el bloqueo).
+        db.rollback()
+        previa = _venta_con_clave(db, usuario, clave) if clave else None
+        if previa is None:
+            raise
+        return _repeticion(db, previa, huella), True
 
     total = Decimal("0")
     for pid in ids:
@@ -94,7 +153,7 @@ def crear_venta(
         total += precio * cant
     venta.total = total
     db.commit()
-    return _salida(db, venta)
+    return _salida(db, venta), False
 
 
 def _salida(db: Session, venta: Venta) -> VentaOut:

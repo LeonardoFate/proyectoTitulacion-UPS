@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Cliente, type Producto, type Venta } from "../api";
-import { dinero } from "../util";
+import { dinero, nuevaClave } from "../util";
 
 type Linea = { producto: Producto; cantidad: number };
 
@@ -13,6 +13,10 @@ export default function Pos() {
   const [error, setError] = useState("");
   const [recibo, setRecibo] = useState<Venta | null>(null);
   const [enviando, setEnviando] = useState(false);
+  // Clave de idempotencia del intento de cobro actual: si el cobro se reenvía (doble clic, reintento
+  // tras un corte de red) el servidor devuelve la misma venta en vez de crear otra.
+  // Se renueva al terminar la venta y cada vez que cambia el contenido del carrito.
+  const clave = useRef<string | null>(null);
 
   useEffect(() => {
     api.get<Cliente[]>("/clientes?limite=200").then(setClientes).catch(() => {});
@@ -35,6 +39,7 @@ export default function Pos() {
   );
 
   function agregar(p: Producto) {
+    clave.current = null;
     setError("");
     setRecibo(null);
     setCarrito((c) => {
@@ -45,19 +50,27 @@ export default function Pos() {
   }
 
   function cambiarCantidad(id: number, cantidad: number) {
+    clave.current = null;
     setCarrito((c) =>
       c.flatMap((l) => (l.producto.id !== id ? [l] : cantidad <= 0 ? [] : [{ ...l, cantidad }])),
     );
   }
 
   async function cobrar() {
+    if (enviando) return;
     setError("");
     setEnviando(true);
+    clave.current ??= nuevaClave();
     try {
-      const v = await api.post<Venta>("/ventas", {
-        cliente_id: clienteId ? Number(clienteId) : null,
-        items: carrito.map((l) => ({ producto_id: l.producto.id, cantidad: l.cantidad })),
-      });
+      const v = await api.post<Venta>(
+        "/ventas",
+        {
+          cliente_id: clienteId ? Number(clienteId) : null,
+          items: carrito.map((l) => ({ producto_id: l.producto.id, cantidad: l.cantidad })),
+        },
+        { "Idempotency-Key": clave.current },
+      );
+      clave.current = null; // venta lista: el próximo cobro es otro intento
       setRecibo(v);
       setCarrito([]);
       setClienteId("");
@@ -141,7 +154,7 @@ export default function Pos() {
         )}
         <label>
           Cliente (opcional)
-          <select value={clienteId} onChange={(e) => setClienteId(e.target.value)}>
+          <select value={clienteId} onChange={(e) => { clave.current = null; setClienteId(e.target.value); }}>
             <option value="">Consumidor final</option>
             {clientes.map((c) => (
               <option key={c.id} value={c.id}>{c.nombre}</option>

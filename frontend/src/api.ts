@@ -57,7 +57,10 @@ const json = (cuerpo: unknown): RequestInit => ({
 
 export const api = {
   get: <T>(ruta: string) => pedir<T>(ruta),
-  post: <T>(ruta: string, cuerpo: unknown) => pedir<T>(ruta, { method: "POST", ...json(cuerpo) }),
+  post: <T>(ruta: string, cuerpo: unknown, cabeceras: Record<string, string> = {}) => {
+    const base = json(cuerpo);
+    return pedir<T>(ruta, { method: "POST", ...base, headers: { ...(base.headers as object), ...cabeceras } });
+  },
   patch: <T>(ruta: string, cuerpo: unknown) => pedir<T>(ruta, { method: "PATCH", ...json(cuerpo) }),
   subir: <T>(ruta: string, archivo: File) => {
     const f = new FormData();

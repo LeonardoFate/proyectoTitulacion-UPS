@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query, Response
 from sqlalchemy.orm import Session
 
 from app.auth.deps import requiere_roles, usuario_actual
@@ -16,13 +16,28 @@ from app.ventas.schemas import VentaAnular, VentaCrear, VentaOut
 router = APIRouter(prefix="/ventas", tags=["ventas"], dependencies=[Depends(usuario_actual)])
 
 
+# Clave que el cliente genera una vez por intento de cobro (p. ej. un UUID) y repite al reintentar.
+ClaveIdempotencia = Header(
+    default=None,
+    alias="Idempotency-Key",
+    pattern=r"^[A-Za-z0-9._-]{8,64}$",
+    description="Opcional. Si se reenvía la misma clave con la misma venta, se devuelve la original (200).",
+)
+
+
 @router.post("", response_model=VentaOut, status_code=201)
 def crear_venta(
     datos: VentaCrear,
+    respuesta: Response,
     db: Session = Depends(get_db),
     usuario: Usuario = Depends(usuario_actual),
+    clave: str | None = ClaveIdempotencia,
 ):
-    return service.crear_venta(db, usuario, datos.cliente_id, datos.items)
+    venta, repetida = service.crear_venta(db, usuario, datos.cliente_id, datos.items, clave)
+    if repetida:
+        respuesta.status_code = 200  # no se creó nada nuevo
+        respuesta.headers["Idempotent-Replayed"] = "true"
+    return venta
 
 
 @router.get("", response_model=list[VentaOut])

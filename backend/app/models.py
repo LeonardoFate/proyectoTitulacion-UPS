@@ -126,6 +126,8 @@ class Cliente(Base):
 class Venta(Base):
     __tablename__ = "ventas"
     __table_args__ = (
+        # Un mismo usuario no puede reutilizar una clave de idempotencia (varias ventas sin clave sí).
+        UniqueConstraint("usuario_id", "clave_idempotencia", name="uq_venta_usuario_clave"),
         # Una venta anulada siempre dice cuándo y por qué; una completada no.
         CheckConstraint(
             "(estado = 'completada' AND anulada_en IS NULL AND motivo_anulacion IS NULL)"
@@ -147,6 +149,9 @@ class Venta(Base):
         ForeignKey("usuarios.id", name="fk_ventas_anulada_por_usuarios")
     )
     motivo_anulacion: Mapped[str | None] = mapped_column(String(300))
+    # Idempotencia: clave enviada por el cliente y huella (SHA-256) del contenido de la solicitud.
+    clave_idempotencia: Mapped[str | None] = mapped_column(String(64))
+    huella_solicitud: Mapped[str | None] = mapped_column(String(64))
 
 
 class DetalleVenta(Base):

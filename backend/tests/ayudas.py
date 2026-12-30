@@ -42,11 +42,12 @@ def nuevo_proveedor(client, h, nombre="Proveedor Uno"):
     return r.json()
 
 
-def vender(client, h, items, cliente_id=None):
+def vender(client, h, items, cliente_id=None, clave=None):
     cuerpo = {"items": items}
     if cliente_id is not None:
         cuerpo["cliente_id"] = cliente_id
-    return client.post("/ventas", json=cuerpo, headers=h)
+    cabeceras = {**h, **({"Idempotency-Key": clave} if clave else {})}
+    return client.post("/ventas", json=cuerpo, headers=cabeceras)
 
 
 def kardex_disponible(db, producto_id):

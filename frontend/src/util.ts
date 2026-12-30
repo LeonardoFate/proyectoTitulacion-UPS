@@ -5,3 +5,10 @@ export const aDecimal = (s: string) => {
   const n = Number(s.replace(",", "."));
   return Number.isFinite(n) ? n.toFixed(2) : s;
 };
+
+// Identificador aleatorio para claves de idempotencia. `randomUUID` solo existe en contextos
+// seguros (HTTPS o localhost); `getRandomValues` funciona también por HTTP en la red del local.
+export const nuevaClave = (): string =>
+  typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
