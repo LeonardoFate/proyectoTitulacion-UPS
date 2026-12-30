@@ -1,0 +1,16 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+node_modules/
+dist/
+
+# Datos pesados y privados: no van al repo
+ml/datos/
+ml/runs/
+*.pt
+*.onnx
+almacen_imagenes/
+.DS_Store
